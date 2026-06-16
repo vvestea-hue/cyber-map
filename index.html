@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Мониторинг Киберинцидентов: Критическая Инфраструктура</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        :root {
+            --bg-color: #0a0f1d;
+            --panel-bg: #111827;
+            --accent-color: #00ff66;
+            --text-color: #e5e7eb;
+            --text-muted: #9ca3af;
+            --border-color: #1f2937;
+            --danger-color: #ef4444;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Шапка сайта */
+        header {
+            background-color: var(--panel-bg);
+            padding: 15px 20px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        header h1 {
+            font-size: 1.4rem;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        header h1::before {
+            content: '●';
+            color: var(--danger-color);
+            animation: blink 1.5s infinite;
+        }
+
+        @keyframes blink {
+            0% { opacity: 0.2; }
+            50% { opacity: 1; }
+            100% { opacity: 0.2; }
+        }
+
+        .project-tag {
+            background: rgba(0, 255, 102, 0.1);
+            border: 1px solid var(--accent-color);
+            color: var(--accent-color);
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+        }
+
+        /* Основной контейнер */
+        .main-container {
+            display: flex;
+            flex: 1;
+            position: relative;
+            height: calc(100vh - 60px);
+        }
+
+        /* Карта занимает все пространство */
+        #map {
+            flex: 1;
+            height: 100%;
+            background: #0d1117;
+        }
+
+        /* Боковая панель с деталями инцидента */
+        .sidebar {
+            width: 420px;
+            background-color: var(--panel-bg);
+            border-left: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            transition: all 0.3s ease;
+            z-index: 1000;
+            box-shadow: -5px 0 25px rgba(0,0,0,0.5);
+        }
+
+        .sidebar-header {
+            padding: 20px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .sidebar-header h2 {
+            font-size: 1.2rem;
+            color: #fff;
+        }
+
+        .sidebar-content {
+            padding: 20px;
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        /* Стили вывода инцидента */
+        .placeholder-text {
+            color: var(--text-muted);
+            font-style: italic;
+            text-align: center;
+            margin-top: 40px;
+        }
+
+        .meta-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .meta-item {
+            background: rgba(255,255,255,0.03);
+            padding: 10px;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+        }
+
+        .meta-label {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            margin-bottom: 4px;
+        }
+
+        .meta-value {
+            font-size: 0.95rem;
+            font-weight: 500;
+        }
+
+        .attack-title {
+            font-size: 1.4rem;
+            color: #fff;
+            margin-bottom: 15px;
+            line-height: 1.3;
+        }
+
+        .section-title {
+            font-size: 0.85rem;
+            color: var(--accent-color);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin: 20px 0 8px 0;
+            border-bottom: 1px solid rgba(0, 255, 102, 0.2);
+            padding-bottom: 4px;
+        }
+
+        .section-body {
+            font-size: 0.95rem;
+            line-height: 1.6;
+            color: #d1d5db;
+        }
+
+        .badge-apt {
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid var(--danger-color);
+            color: var(--danger-color);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+
+        /* Кастомизация всплывающих окон Leaflet */
+        .leaflet-popup-content-wrapper {
+            background: var(--panel-bg) !important;
+            color: var(--text-color) !important;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+        }
+        .leaflet-popup-tip {
+            background: var(--panel-bg) !important;
+        }
+        .popup-click-trigger {
+            color: var(--accent-color);
+            text-decoration: none;
+            font-weight: bold;
+            cursor: pointer;
+            display: block;
+            margin-top: 5px;
+        }
+
+        /* Адаптивность для мобильных */
+        @media (max-width: 768px) {
+            .main-container {
+                flex-direction: column-reverse;
+            }
+            .sidebar {
+                width: 100%;
+                height: 40%;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Интерактивная карта киберинцидентов</h1>
+        <div class="project-tag">Исследовательский проект</div>
+    </header>
+
+    <div class="main-container">
+        <div id="map"></div>
+
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h2>Анализ инцидента</h2>
+            </div>
+            <div class="sidebar-content" id="analytics-content">
+                <p class="placeholder-text">Выберите маркер атаки на карте для детального геополитического анализа.</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <script>
+        // Инициализация темной темы карты (используем бесплатные тайлы CartoDB)
+        const map = L.map('map').setView([20, 0], 2); // Центр мира, небольшой зум
+
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+            subdomains: 'abcd',
+            maxZoom: 20
+        }).addTo(map);
+
+        // База данных инцидентов (реальные исторические кейсы для исследовательского проекта)
+        const cyberIncidents = [
+            {
+                id: "stuxnet",
+                title: "Червь Stuxnet (Атака на Натанз)",
+                country: "Иран",
+                year: "2010",
+                target: "Ядерная программа (Обогащение урана)",
+                apt: "Разработка США / Израиль (предположительно)",
+                coordinates: [32.2544, 51.9210],
+                goals: "Срыв и замедление темпов развития ядерной программы Ирана без прямого военного вмешательства.",
+                consequences: "Было разрушено около 1 000 центрифуг. Инцидент открыл эру 'кибероружия' и доказал, что вредоносный код способен физически разрушать защищенные промышленные объекты."
+            },
+            {
+                id: "blackenergy",
+                title: "Атака на энергосеть Украины (BlackEnergy)",
+                country: "Украина",
+                year: "2015",
+                target: "Энергетический сектор (Облэнерго)",
+                apt: "Sandworm (Россия / предполагаемо)",
+                coordinates: [49.0000, 31.0000],
+                goals: "Демонстрация силы, дестабилизация внутренней обстановки в стране, тестирование возможностей кибероружия против критических систем.",
+                consequences: "Первая в истории успешная атака, вызвавшая массовое отключение электроэнергии (около 230 тыс. жителей остались без света). Продемонстрировала уязвимость гражданских систем жизнеобеспечения."
+            },
+            {
+                id: "colonial_pipeline",
+                title: "Взлом Colonial Pipeline",
+                country: "США",
+                year: "2021",
+                target: "Топливно-энергетический сектор",
+                apt: "DarkSide (Шифровальщики / Вымогатели)",
+                coordinates: [33.7490, -84.3880], // Атланта (штаб-квартира)
+                goals: "Финансовая нажива (вымогательство выкупа за расшифровку данных внутренней корпоративной сети IT).",
+                consequences: "Остановка крупнейшего топливопровода США вызвала панику на заправках, дефицит бензина на Восточном побережье и введение режима ЧС. Кейс показал, что атака на бизнес-сеть (IT) может парализовать физическое производство (OT)."
+            },
+            {
+                id: "starlite",
+                title: "Кампания SolarWinds",
+                country: "США / Глобально",
+                year: "2020",
+                target: "Государственные ведомства и IT-инфраструктура",
+                apt: "APT29 / Cozy Bear (Россия / предполагаемо)",
+                coordinates: [38.8951, -77.0364], // Вашингтон
+                goals: "Глубокий, незаметный кибершпионаж за стратегическими министерствами США (Минфин, Минэнерго) через компрометацию цепочки поставок ПО.",
+                consequences: "Скомпрометировано обновление системы Orion от SolarWinds. Доступ получен к сетям более 18 000 клиентов. Это заставило мировые державы полностью переосмыслить риски использования стороннего софта (Supply Chain Attacks)."
+            },
+            {
+                id: "notpetya",
+                title: "Эпидемия вируса NotPetya",
+                country: "Глобально (Эпицентр — Украина)",
+                year: "2017",
+                target: "Финансовые, логистические и энергетические системы",
+                apt: "Sandworm",
+                coordinates: [50.4501, 30.5234], // Киев
+                goals: "Маскировка под вирус-вымогатель для нанесения максимального деструктивного ущерба корпоративному сектору Украины.",
+                consequences: "Вирус мгновенно вышел из-под контроля и парализовал работу крупнейших мировых компаний (гиганта логистики Maersk, фармацевтики Merck и др.). Общий мировой ущерб превысил $10 млрд, став самой дорогой кибератакой в истории."
+            }
+        ];
+
+        // Функция обновления боковой панели аналитики
+        function showIncidentDetails(id) {
+            const incident = cyberIncidents.find(item => item.id === id);
+            if (!incident) return;
+
+            const contentBlock = document.getElementById('analytics-content');
+            
+            contentBlock.innerHTML = `
+                <div class="attack-title">${incident.title}</div>
+                
+                <div class="meta-grid">
+                    <div class="meta-item">
+                        <div class="meta-label">Страна-цель</div>
+                        <div class="meta-value">${incident.country}</div>
+                    </div>
+                    <div class="meta-item">
+                        <div class="meta-label">Год атаки</div>
+                        <div class="meta-value">${incident.year}</div>
+                    </div>
+                </div>
+
+                <div class="meta-item" style="margin-bottom: 20px;">
+                    <div class="meta-label">Инициатор (APT-группировка)</div>
+                    <div class="meta-value"><span class="badge-apt">${incident.apt}</span></div>
+                </div>
+
+                <div class="section-title">Объект и цели атаки</div>
+                <div class="section-body">
+                    <strong>Объект:</strong> ${incident.target}<br><br>
+                    ${incident.goals}
+                </div>
+
+                <div class="section-title">Геополитические последствия</div>
+                <div class="section-body">
+                    ${incident.consequences}
+                </div>
+            `;
+        }
+
+        // Добавление маркеров инцидентов на карту
+        cyberIncidents.forEach(incident => {
+            // Создаем маркер (красный круглый индикатор кибератаки)
+            const marker = L.circleMarker(incident.coordinates, {
+                radius: 10,
+                fillColor: '#ef4444',
+                color: '#fff',
+                weight: 1,
+                opacity: 1,
+                fillOpacity: 0.8
+            }).addTo(map);
+
+            // Создаем компактное всплывающее окно при клике на маркер
+            const popupContent = `
+                <div>
+                    <strong>${incident.title}</strong><br>
+                    <span style="color:#9ca3af; font-size:11px;">Год: ${incident.year}</span>
+                    <a class="popup-click-trigger" onclick="showIncidentDetails('${incident.id}')">Открыть анализ →</a>
+                </div>
+            `;
+            
+            marker.bindPopup(popupContent);
+
+            // Также открываем анализ автоматически, если пользователь кликнул на маркер
+            marker.on('click', () => {
+                showIncidentDetails(incident.id);
+            });
+        });
+    </script>
+</body>
+</html>
